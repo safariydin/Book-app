@@ -1,11 +1,160 @@
 <!DOCTYPE html>
-<html>
+<html lang="uz">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kitob olami</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kitob olami</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #f2f4ef);
+    --text: var(--tg-theme-text-color, #1d2a26);
+    --muted: var(--tg-theme-hint-color, #66746e);
+    --card: var(--tg-theme-secondary-bg-color, #e6ebe4);
+    --accent: var(--tg-theme-button-color, #1f6f5c);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --serif: "Literata", Georgia, "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    max-width: 640px; margin-inline: auto;
+  }
+  h1 { font: 700 30px/1.15 var(--serif); margin: 0 0 6px; }
+  .lead { margin: 0 0 18px; color: var(--muted); }
+  .search {
+    width: 100%; padding: 13px 14px; font: inherit; color: var(--text);
+    background: var(--card); border: 2px solid transparent; border-radius: 12px;
+  }
+  .search:focus { outline: none; border-color: var(--accent); }
+  .chips { display: flex; gap: 8px; margin: 14px 0 18px; }
+  .chip {
+    font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 999px;
+    border: 1.5px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+  .list { display: grid; gap: 12px; }
+  .book {
+    background: var(--card); border-radius: 6px 14px 14px 6px;
+    padding: 14px 14px 14px 18px; border-left: 8px solid var(--spine, var(--accent));
+  }
+  .book h2 { font: 700 18px/1.25 var(--serif); margin: 0; }
+  .book p { margin: 2px 0 12px; color: var(--muted); font-size: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    font: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 10px;
+    border: 0; background: var(--accent); color: var(--accent-text); cursor: pointer;
+  }
+  .btn.alt { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .btn:focus-visible, .chip:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .empty { background: var(--card); border-radius: 14px; padding: 16px; }
+  .empty p { margin: 0 0 12px; }
+  .note { margin-top: 22px; font-size: 13px; color: var(--muted); }
+</style>
 </head>
 <body>
-  <h1>📚 Kitob olamiga xush kelibsiz!</h1>
+  <h1>Kitob olami</h1>
+  <p class="lead">Audio kitob va PDF kitoblarni qidiring.</p>
+ 
+  <input id="q" class="search" type="search" placeholder="Kitob yoki muallif nomi" aria-label="Kitob yoki muallif nomi" autocomplete="off">
+ 
+  <div class="chips" role="group" aria-label="Format">
+    <button class="chip" data-f="all" aria-pressed="true">Hammasi</button>
+    <button class="chip" data-f="audio" aria-pressed="false">Audio</button>
+    <button class="chip" data-f="pdf" aria-pressed="false">PDF</button>
+  </div>
+ 
+  <div id="list" class="list"></div>
+ 
+  <p class="note">Bu yerda faqat mualliflik huquqi muddati tugagan (ochiq) kitoblar bor. Manbalar: LibriVox va Project Gutenberg. Ularning ko'pchiligi ingliz tilida.</p>
+ 
+<script>
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+ 
+  // title: ko'rinadigan nom, q: qidiruv uchun (manbalar asosan inglizcha)
+  const BOOKS = [
+    { title: "Jinoyat va jazo", author: "Fyodor Dostoyevskiy", q: "Crime and Punishment", c: "#8a4b3d" },
+    { title: "Urush va tinchlik", author: "Lev Tolstoy", q: "War and Peace", c: "#3d5a80" },
+    { title: "Anna Karenina", author: "Lev Tolstoy", q: "Anna Karenina", c: "#6b4f7a" },
+    { title: "Don Kixot", author: "Migel de Servantes", q: "Don Quixote", c: "#a07a2c" },
+    { title: "Gamlet", author: "Uilyam Shekspir", q: "Hamlet", c: "#4a4a58" },
+    { title: "Yer markaziga sayohat", author: "Jyul Vern", q: "Journey to the Center of the Earth", c: "#2f7a6b" },
+    { title: "Grant kapitanining bolalari", author: "Jyul Vern", q: "In Search of the Castaways", c: "#2d6a9f" },
+    { title: "Sherlok Xolms sarguzashtlari", author: "Artur Konan Doyl", q: "Adventures of Sherlock Holmes", c: "#7a3f4d" }
+  ];
+ 
+  const urls = {
+    audio: q => "https://librivox.org/search?q=" + encodeURIComponent(q),
+    pdf: q => "https://www.gutenberg.org/ebooks/search/?query=" + encodeURIComponent(q)
+  };
+ 
+  function open(url) {
+    if (tg && tg.openLink) tg.openLink(url); else window.open(url, "_blank", "noopener");
+  }
+ 
+  const listEl = document.getElementById("list");
+  const input = document.getElementById("q");
+  let format = "all";
+ 
+  function buttons(q) {
+    const wrap = document.createElement("div");
+    wrap.className = "actions";
+    if (format !== "pdf") {
+      const a = document.createElement("button");
+      a.className = "btn"; a.textContent = "Audio kitobni tinglash";
+      a.onclick = () => open(urls.audio(q));
+      wrap.append(a);
+    }
+    if (format !== "audio") {
+      const p = document.createElement("button");
+      p.className = format === "pdf" ? "btn" : "btn alt"; p.textContent = "Kitobni o'qish";
+      p.onclick = () => open(urls.pdf(q));
+      wrap.append(p);
+    }
+    return wrap;
+  }
+ 
+  function render() {
+    const term = input.value.trim().toLowerCase();
+    const found = BOOKS.filter(b => !term || (b.title + " " + b.author + " " + b.q).toLowerCase().includes(term));
+    listEl.replaceChildren();
+ 
+    found.forEach(b => {
+      const card = document.createElement("article");
+      card.className = "book";
+      card.style.setProperty("--spine", b.c);
+      const h = document.createElement("h2"); h.textContent = b.title;
+      const p = document.createElement("p"); p.textContent = b.author;
+      card.append(h, p, buttons(b.q));
+      listEl.append(card);
+    });
+ 
+    if (!found.length) {
+      const box = document.createElement("div");
+      box.className = "empty";
+      const msg = document.createElement("p");
+      msg.textContent = "Ro'yxatda topilmadi. Yozganingiz bo'yicha manbalardan qidirib ko'ring.";
+      box.append(msg, buttons(input.value.trim()));
+      listEl.append(box);
+    }
+  }
+ 
+  input.addEventListener("input", render);
+  document.querySelectorAll(".chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      format = chip.dataset.f;
+      document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c === chip)));
+      render();
+    });
+  });
+  render();
+</script>
 </body>
 </html>
+ 
